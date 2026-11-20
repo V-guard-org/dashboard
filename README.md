@@ -1,6 +1,6 @@
 # V-GUARD — Dashboard
 
-Painel web para consultar os eventos de fadiga e distração, as fotos, os
+Painel web para consultar os eventos de fadiga, distração e sem rosto, as fotos, os
 dados do carro, a trajetória no mapa, a telemetria e a saúde do dispositivo
 (RF25 a RF27, RF32). É uma página só (`index.html`), sem etapa de compilação.
 
@@ -188,7 +188,8 @@ Do mais novo para o mais antigo:
 }]
 ```
 
-- `type`: `"fadiga"` ou `"distracao"`; tipos novos aparecem com o nome cru.
+- `type`: `"fadiga"`, `"distracao"` ou `"sem_rosto"` (nenhum rosto na câmera
+  por 1 min com o carro acima de 3 km/h); tipos novos aparecem com o nome cru.
 - `data`: a última amostra de cada sensor no instante do evento. Pode vir `{}`.
 - `has_photo`: a foto já chegou ao servidor.
 - `photo_pending`: a foto existe, mas ainda está no cartão da Pi esperando o envio.
@@ -211,6 +212,11 @@ O JPEG da foto (`image/jpeg`), ou 404 se o evento não tiver foto.
 
 Telemetria consolidada, 1 linha por segundo (a última amostra de cada
 segundo), em ordem de tempo: as 10 000 linhas mais recentes, cerca de 3 h.
+
+Com `?since=<epoch em s>`, o período de `since` até agora, com uma linha por
+intervalo de `max(1, floor(período / 3600))` s (a última de cada intervalo):
+1 h = 1 por segundo, 24 h = 1 a cada 24 s, 7 dias = 1 a cada 168 s. A página
+usa sempre o `since`, com o período escolhido (1 h, 5 h, 24 h ou 7 dias).
 
 ```json
 [{"ts": 1792787296.2, "data": {

@@ -14,7 +14,7 @@
   :root {
     color-scheme: dark;
     --bg: #0E0E0E; --card: #1C1C1C; --line: #303a3e; --muted: #9ba9af; --text: #f2f6f5;
-    --green: #CAFF00; --cyan: #7bd8ea; --orange: #f4be70; --red: #f28b7d;
+    --green: #CAFF00; --cyan: #7bd8ea; --orange: #f4be70; --red: #f28b7d; --violet: #b9a2f5;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px Inter, system-ui, sans-serif; }
@@ -89,6 +89,21 @@
   .tipo { display: inline-block; padding: 3px 9px; border-radius: 10px; font-size: 12px; font-weight: 600; }
   .tipo.fadiga { background: rgba(242, 139, 125, .14); color: var(--red); }
   .tipo.distracao { background: rgba(244, 190, 112, .14); color: var(--orange); }
+  .tipo.sem_rosto { background: rgba(185, 162, 245, .14); color: var(--violet); }
+  .explica { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 0 0 12px; }
+
+  /* Período da trajetória e da telemetria: rádios nativos com cara de botões. */
+  .periodo { border: 0; margin: 0 0 -6px; padding: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .periodo legend { float: left; padding: 0; color: var(--muted); font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 30px; padding: 3px; background: var(--card); }
+  .seg label { position: relative; }
+  .seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+  .seg span { display: block; padding: 6px 14px; border-radius: 30px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .seg label:hover span { color: var(--text); }
+  .seg input:checked + span { background: var(--green); color: var(--bg); font-weight: 600; }
+  .seg input:focus-visible + span { outline: 2px solid var(--green); outline-offset: 2px; }
+  .vazio button { margin-top: 12px; font: inherit; font-size: 12px; color: var(--bg); background: var(--green); border: 0;
+                  border-radius: 30px; padding: 7px 14px; cursor: pointer; }
 
   .detalhe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
   .foto { width: 100%; aspect-ratio: 4 / 3; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; object-fit: cover;
@@ -194,7 +209,7 @@
       <div class="card" id="f-carros"><div class="rotulo">Carros</div><div class="valor">—</div><div class="extra-txt"></div></div>
       <div class="card" id="f-andando"><div class="rotulo">Em movimento</div><div class="valor">—</div><div class="extra-txt">agora</div></div>
       <div class="card" id="f-mudos"><div class="rotulo">Sem contato</div><div class="valor">—</div><div class="extra-txt">há mais de 10 min</div></div>
-      <div class="card" id="f-alertas"><div class="rotulo">Alertas</div><div class="valor">—</div><div class="extra-txt">fadiga e distração, últimas 24 h</div></div>
+      <div class="card" id="f-alertas"><div class="rotulo">Alertas</div><div class="valor">—</div><div class="extra-txt">fadiga, distração e sem rosto, últimas 24 h</div></div>
     </div>
     <div class="frota">
       <section aria-label="Carros">
@@ -251,7 +266,7 @@
 
   <div class="grade">
     <section>
-      <div class="section-head"><h2>Eventos</h2><span>Fadiga e distração detectadas pela câmera</span></div>
+      <div class="section-head"><h2>Eventos</h2><span>Fadiga, distração e sem rosto, detectados pela câmera</span></div>
       <div class="tabela">
         <table>
           <thead><tr><th>Horário</th><th>Tipo</th><th>Score</th></tr></thead>
@@ -267,6 +282,10 @@
     </section>
   </div>
 
+  <fieldset class="periodo">
+    <legend>Período</legend>
+    <div class="seg" id="periodo"></div>
+  </fieldset>
   <div class="grade">
     <section>
       <div class="section-head"><h2>Trajetória</h2><span>GPS</span></div>
@@ -277,7 +296,7 @@
     </section>
 
     <section>
-      <div class="section-head"><h2>Telemetria</h2><span>1 leitura por segundo</span></div>
+      <div class="section-head"><h2>Telemetria</h2><span id="resolucao">1 ponto por segundo</span></div>
       <div class="vazio-wrap grafico">
         <canvas id="tel"></canvas>
         <div class="vazio" id="tel-vazio">Sem telemetria.<br>Os dados chegam pelo ESP32 (IMU e OBD-II) quando ele estiver conectado.</div>
@@ -313,8 +332,14 @@ const dataHora = ts => new Date(ts * 1000).toLocaleString('pt-BR');
 const num = (v, casas) => v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
 const CSS = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const COR_TEMA = Object.fromEntries('green cyan orange red muted line text bg'.split(' ').map(n => [n, CSS('--' + n)]));
-const TIPO = { fadiga: 'Fadiga', distracao: 'Distração' };
-const COR = { fadiga: COR_TEMA.red, distracao: COR_TEMA.orange };
+const TIPO = { fadiga: 'Fadiga', distracao: 'Distração', sem_rosto: 'Sem rosto' };
+const COR = { fadiga: COR_TEMA.red, distracao: COR_TEMA.orange, sem_rosto: CSS('--violet') };
+// Períodos da trajetória e da telemetria: [s, botão, frase do estado vazio].
+// A página sempre abre na última hora.
+const PERIODOS = [[3600, '1 h', 'na última hora'], [5 * 3600, '5 h', 'nas últimas 5 h'],
+                  [86400, '24 h', 'nas últimas 24 h'], [7 * 86400, '7 dias', 'nos últimos 7 dias']];
+// A mesma conta do backend (app.py, TELEMETRY_POINTS): 1 ponto a cada `passo` s.
+const passo = p => Math.max(1, Math.floor(p / 3600));
 // Líquido de arrefecimento: ~90 °C é o normal com o motor quente.
 // Valores iniciais, a ajustar com o carro de teste.
 const MOTOR_ALERTA = 105, MOTOR_CRITICO = 115;
@@ -492,6 +517,10 @@ async function selecionar(id, centralizar = false) {
     foto = img;
   }
 
+  const velocidade = e.data.obd?.speed ?? e.data.gps?.speed;
+  const explica = e.type !== 'sem_rosto' ? [] : [el('p', { class: 'explica' },
+    'Nenhum rosto na câmera por 1 min' + (velocidade != null ? ' com o carro a ' + num(velocidade, 0) + ' km/h' : ' com o carro andando') +
+    '. Câmera tampada ou motorista fora do enquadramento?')];
   const info = el('dl', {},
     el('dt', {}, 'Tipo'), el('dd', {}, TIPO[e.type] || e.type),
     el('dt', {}, 'Horário'), el('dd', {}, dataHora(e.ts)),
@@ -517,7 +546,7 @@ async function selecionar(id, centralizar = false) {
     el('div', { class: 'vazio' }, 'Sem telemetria nos 10 s antes e depois do evento.'));
 
   $('#detalhe').replaceChildren(
-    el('div', { class: 'detalhe' }, foto, el('div', {}, info, sensores)),
+    el('div', { class: 'detalhe' }, foto, el('div', {}, ...explica, info, sensores)),
     el('h3', {}, 'Janela do evento (±10 s)'), janela);
 
   if (graficoJanela) graficoJanela.destroy();
@@ -571,6 +600,31 @@ function marcarEventos() {
 }
 
 // ---------- mapa e telemetria ----------
+$('#periodo').append(...PERIODOS.map(([s, rotulo], i) => el('label', {},
+  el('input', { type: 'radio', name: 'periodo', value: s, ...(i ? {} : { checked: '' }) }), el('span', {}, rotulo))));
+const periodo = () => Number($('#periodo input:checked').value);
+const frase = () => PERIODOS.find(([s]) => s === periodo())[2];
+// O período vale para a trajetória, as marcas dos eventos e o gráfico; não para os mostradores.
+let inicio = 0, fim = 0;
+$('#periodo').onchange = () => { enquadrado = false; atualizar(); };
+const VAZIO_MAPA = $('#mapa-vazio').innerHTML, VAZIO_TEL = $('#tel-vazio').innerHTML;
+const longo = () => periodo() > 5 * 3600;
+// Até 5 h, só a hora; em 24 h, com o dia da semana; em 7 dias, o dia.
+const rotuloEixo = ts => {
+  const d = new Date(ts * 1000);
+  return periodo() >= 7 * 86400 ? d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' })
+    : longo() ? d.toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+};
+// Marcas do eixo em horários redondos da hora local: de 10 min, 1 h, 4 h ou 1 dia.
+function marcasEixo(min, max) {
+  const p = periodo(), passoEixo = p <= 3600 ? 600 : p <= 5 * 3600 ? 3600 : p <= 86400 ? 4 * 3600 : 86400;
+  const fuso = -new Date(min * 1000).getTimezoneOffset() * 60;
+  const marcas = [];
+  for (let t = Math.ceil((min + fuso) / passoEixo) * passoEixo - fuso; t <= max; t += passoEixo) marcas.push({ value: t });
+  return marcas;
+}
+
 Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
 Chart.defaults.color = COR_TEMA.muted;
 Chart.defaults.borderColor = COR_TEMA.line;
@@ -585,10 +639,12 @@ const posicao = L.circleMarker([0, 0], { radius: 8, color: COR_TEMA.bg, weight: 
 const marcas = L.layerGroup().addTo(mapa);
 let enquadrado = false;
 
-function renderMapa(tel) {
+function renderMapa(tel, nuncaLeu) {
   const pontos = tel.map(r => posicaoGps(r.data.gps)).filter(Boolean);
   trilha.setLatLngs(pontos);
   $('#mapa-vazio').classList.toggle('on', !pontos.length);
+  if (nuncaLeu) $('#mapa-vazio').innerHTML = VAZIO_MAPA;
+  else $('#mapa-vazio').textContent = 'Sem posições de GPS ' + frase() + '.';
   if (pontos.length) {
     posicao.setLatLng(pontos.at(-1)).bindTooltip('Última posição').addTo(mapa);
     if (!enquadrado) { mapa.invalidateSize(); mapa.fitBounds(trilha.getBounds(), { padding: [20, 20] }); enquadrado = true; }
@@ -600,7 +656,7 @@ function desenharMarcas() {
   marcas.clearLayers();
   for (const e of ultimaLista) {
     const local = posicaoGps(e.data.gps);
-    if (!local) continue;
+    if (!local || e.ts < inicio) continue;
     const sel = e.id === selecionado;
     const m = L.circleMarker(local, {
       radius: sel ? 11 : 7, color: sel ? COR_TEMA.text : COR_TEMA.bg, weight: sel ? 3 : 2, fillColor: COR[e.type], fillOpacity: 1,
@@ -627,19 +683,36 @@ const graficoTel = new Chart($('#tel'), {
     { label: 'Rotação (RPM)', data: [], borderColor: COR_TEMA.cyan, yAxisID: 'rpm' },
   ] },
   options: opcoes({
-    x: { type: 'linear', ticks: { callback: v => hora(v), maxTicksLimit: 6 } },
+    x: { type: 'linear', ticks: { callback: v => rotuloEixo(v) },
+         afterBuildTicks: eixo => { eixo.ticks = marcasEixo(eixo.min, eixo.max); } },
     y: { position: 'left', title: { display: true, text: 'km/h' } },
     rpm: { position: 'right', title: { display: true, text: 'RPM' }, grid: { drawOnChartArea: false } },
   }),
 });
-graficoTel.options.plugins.tooltip = { callbacks: { title: i => i.length ? hora(i[0].parsed.x) : '' } };
+graficoTel.options.plugins.tooltip = { callbacks: { title: i => i.length ? (longo() ? dataHora : hora)(i[0].parsed.x) : '' } };
 
-function renderTelemetria(tel) {
+function renderTelemetria(tel, ultimaLeitura) {
   const serie = (fonte, campo) => tel.filter(r => r.data[fonte]?.[campo] != null).map(r => ({ x: r.ts, y: r.data[fonte][campo] }));
   const [a, b, c] = graficoTel.data.datasets;
   a.data = serie('obd', 'speed'); b.data = serie('gps', 'speed'); c.data = serie('obd', 'rpm');
+  // Eixo do período inteiro: o carro desligado aparece como um vão, e a
+  // linha se interrompe quando os dados param por mais de 3 pontos (mín. 30 s).
+  const s = passo(periodo());
+  Object.assign(graficoTel.options.scales.x, { min: inicio, max: fim });
+  for (const d of graficoTel.data.datasets) d.spanGaps = Math.max(30, 3 * s);
+  $('#resolucao').textContent = s === 1 ? '1 ponto por segundo' : '1 ponto a cada ' + (s < 60 ? s + ' s' : num(s / 60, 1) + ' min');
   marcarEventos();
-  $('#tel-vazio').classList.toggle('on', !a.data.length && !b.data.length && !c.data.length);
+
+  const vazio = $('#tel-vazio'), nada = !a.data.length && !b.data.length && !c.data.length;
+  vazio.classList.toggle('on', nada);
+  if (!nada) return;
+  if (!ultimaLeitura || ultimaLeitura >= inicio) { vazio.innerHTML = VAZIO_TEL; return; }
+  // Leituras só antes do período: diz quando foi e oferece o menor período que a mostra.
+  const maior = PERIODOS.find(([p]) => p > fim - ultimaLeitura);
+  const ver = maior && el('button', { type: 'button' }, 'Ver ' + maior[1]);
+  if (ver) ver.onclick = () => { $(`#periodo input[value="${maior[0]}"]`).checked = true; $('#periodo').onchange(); };
+  vazio.replaceChildren(el('div', {}, `Sem telemetria ${frase()}.`, el('br'),
+    `A última leitura foi ${relativo(ultimaLeitura)}.`, ...(ver ? [el('br'), ver] : [])));
 }
 
 // ---------- frota ----------
@@ -736,15 +809,27 @@ async function atualizarFrota() {
   } catch (err) { emDia(false, err); }
 }
 
+let pedidos = 0;
+
 async function atualizar() {
+  const pedido = ++pedidos;
   try {
-    const [saude, lista, tel] = await Promise.all([api('/health' + Q), api('/events' + Q + '&limit=200'), api('/telemetry' + Q)]);
+    const p = periodo();
+    const saude = await api('/health' + Q);
+    const agora = Date.now() / 1000;
+    // Os mostradores não dependem do período: a busca vai, no mínimo, até
+    // 10 min antes da última leitura, mesmo que ela seja anterior ao período.
+    const desde = Math.floor(Math.min(agora - p, (saude.last_telemetry ?? agora) - 600));
+    const [lista, todas] = await Promise.all([api('/events' + Q + '&limit=200'), api('/telemetry' + Q + '&since=' + desde)]);
+    if (pedido !== pedidos) return;     // o período mudou no meio: vale a busca nova
+    inicio = agora - p; fim = agora;
+    const tel = todas.filter(r => r.ts >= inicio);
     ultimaLista = lista;
     renderSaude(saude);
-    renderCarro(tel);
+    renderCarro(todas);
     renderEventos(lista);
-    renderMapa(tel);
-    renderTelemetria(tel);
+    renderMapa(tel, !saude.last_telemetry);
+    renderTelemetria(tel, saude.last_telemetry);
     if (!selecionado && lista.length) selecionar(lista[0].id);
     emDia(true);
   } catch (err) { emDia(false, err); }
