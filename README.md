@@ -213,10 +213,30 @@ O JPEG da foto (`image/jpeg`), ou 404 se o evento não tiver foto.
 Telemetria consolidada, 1 linha por segundo (a última amostra de cada
 segundo), em ordem de tempo: as 10 000 linhas mais recentes, cerca de 3 h.
 
-Com `?since=<epoch em s>`, o período de `since` até agora, com uma linha por
-intervalo de `max(1, floor(período / 3600))` s (a última de cada intervalo):
-1 h = 1 por segundo, 24 h = 1 a cada 24 s, 7 dias = 1 a cada 168 s. A página
-usa sempre o `since`, com o período escolhido (1 h, 5 h, 24 h ou 7 dias).
+Com `?since=<epoch em s>` (e `&until=`, padrão agora), o período de `since`
+até `until`, com uma linha por intervalo de `max(1, floor(período / 3600))` s
+(a última de cada intervalo). A página usa esta rota para o trajeto no mapa e
+para os mostradores; o gráfico usa a série abaixo.
+
+### `GET /api/telemetry/series`
+
+O gráfico de velocidade e rotação: `?since=` (obrigatório), `&until=` (padrão
+agora) e `&buckets=` (padrão 300, de 10 a 1000; a página pede metade da
+largura do gráfico em pixels). O intervalo `step` é o menor de 1, 2, 5, 10,
+15, 30 s, 1, 2, 5, 10, 15, 30 min ou 1 h que dá até `buckets` intervalos.
+Intervalo sem nenhuma linha não vem: é o carro desligado.
+
+```json
+{"step": 300, "series": [
+  {"t": 1795190400.0, "n": 300,
+   "speed_avg": 41.2, "speed_min": 0.0, "speed_max": 71.0,
+   "rpm_avg": 2210.5, "rpm_min": 780.0, "rpm_max": 3900.0,
+   "moving": 262, "moving_speed_sum": 10794.0}]}
+```
+
+- `speed_*`: a velocidade do OBD-II ou, sem ela, a do GPS.
+- `moving`: linhas acima de 3 km/h (com 1 linha por segundo, os segundos andando);
+  `moving_speed_sum / moving` é a velocidade média com o carro andando.
 
 ```json
 [{"ts": 1792787296.2, "data": {
