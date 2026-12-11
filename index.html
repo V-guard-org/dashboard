@@ -669,8 +669,10 @@ function trocarPeriodo() {
   mostrarTrecho();
   atualizarPeriodo();
 }
-$('#periodo').onclick = e => { if (e.target.matches('input')) trocarPeriodo(); };
-$('#trecho button').onclick = trocarPeriodo;
+// semAuto: depois do "Voltar", o período inteiro fica, sem reaproximar na volta curta.
+let semAuto = false;
+$('#periodo').onclick = e => { if (e.target.matches('input')) { semAuto = false; trocarPeriodo(); } };
+$('#trecho button').onclick = () => { semAuto = true; trocarPeriodo(); };
 
 function mostrarTrecho() {
   $('.periodo').classList.toggle('aproximado', !!janela);
@@ -713,13 +715,19 @@ let enquadrado = false;
 
 function renderMapa(tel, nuncaLeu) {
   const pontos = tel.map(r => posicaoGps(r.data.gps)).filter(Boolean);
-  trilha.setLatLngs(pontos);
+  // A trilha: parado (OBD a 0 km/h), o GPS oscila ±30 m e desenha um novelo;
+  // andando, a média de 5 pontos tira o zigue-zague (ensaio de 08/12).
+  const andando = tel.filter(r => r.data.obd?.speed !== 0).map(r => posicaoGps(r.data.gps)).filter(Boolean);
+  trilha.setLatLngs(andando.map((_, i) => {
+    const w = andando.slice(Math.max(0, i - 2), i + 3);
+    return [0, 1].map(k => w.reduce((s, p) => s + p[k], 0) / w.length);
+  }));
   $('#mapa-vazio').classList.toggle('on', !pontos.length);
   if (nuncaLeu) $('#mapa-vazio').innerHTML = VAZIO_MAPA;
   else $('#mapa-vazio').textContent = 'Sem posições de GPS ' + frase() + '.';
   if (pontos.length) {
     posicao.setLatLng(pontos.at(-1)).bindTooltip('Última posição').addTo(mapa);
-    if (!enquadrado) { mapa.invalidateSize(); mapa.fitBounds(trilha.getBounds(), { padding: [20, 20] }); enquadrado = true; }
+    if (!enquadrado) { mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(pontos), { padding: [20, 20] }); enquadrado = true; }
   }
   desenharMarcas();
 }
@@ -1028,6 +1036,10 @@ async function atualizarPeriodo() {
     renderTelemetria();
     renderResumo();
     emDia(true);
+    // Uma volta curta num período longo (13 min em 7 dias) vira um fio no gráfico:
+    // abre já aproximado nela. Com o carro mandando dados agora, não: o trecho para de atualizar.
+    if (!janela && !semAuto && tel.length && b - tel.at(-1).ts > ANTIGO_S
+        && tel.at(-1).ts - tel[0].ts < (b - a) / 10) aproximar(tel[0].ts, tel.at(-1).ts + 1);
   } catch (err) { emDia(false, err); }
 }
 
