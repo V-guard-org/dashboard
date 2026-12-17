@@ -96,7 +96,7 @@ os mesmos pontos de quebra para celular (3 mostradores lado a lado até 360 px).
 
 | Bloco | O que mostra |
 |---|---|
-| **Saúde** | Último evento, eventos, fotos e telemetria ainda no cartão da Pi, ocupação do cartão, conexão (Wi-Fi ou 4G, último contato e dados no 4G) e temperatura da Pi |
+| **Saúde** | Último evento, alertas nas últimas 24 h (o mesmo número da frota), eventos, fotos e telemetria ainda no cartão da Pi ("a enviar"), ocupação do cartão, conexão (Wi-Fi ou 4G, último contato e dados no 4G) e temperatura da Pi |
 | **Carro** | Mostradores de rotação, velocidade e arrefecimento, e "Outros dados" com os demais PIDs (ver [campos](#campos-da-telemetria)) |
 | **Eventos** | Lista com horário, tipo e score |
 | **Detalhe do evento** | Foto, sensores no instante do evento e gráfico da janela de ±10 s |
@@ -168,10 +168,13 @@ Um item por dispositivo, para a tela da frota:
   "pending": {"telemetry": 0, "events": 3, "photos": 3},
   "storage": {"used": 0.78, "free_bytes": 8046424064},
   "last_event": 1792784688.7,
+  "events_24h": 2,
   "last_telemetry": null
 }
 ```
 
+- `events_24h`: eventos que o servidor recebeu nas últimas 24 h, a mesma conta
+  dos alertas da frota. Não confundir com `pending.events`, os que ainda estão na Pi.
 - `pending` e `storage`: o que ainda está no cartão da Pi e a ocupação dele.
   No backend vêm do último `POST /health` do `Sync` e são `null` até o primeiro;
   a página mostra "—".

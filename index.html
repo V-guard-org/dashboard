@@ -260,9 +260,11 @@
   <div id="vista-carro" hidden>
   <div class="cards">
     <div class="card" id="c-evento"><div class="rotulo">Último evento</div><div class="valor">—</div><div class="extra-txt"></div></div>
-    <div class="card" id="c-eventos"><div class="rotulo">Eventos pendentes</div><div class="valor">—</div><div class="extra-txt">metadados a enviar</div></div>
-    <div class="card" id="c-fotos"><div class="rotulo">Fotos pendentes</div><div class="valor">—</div><div class="extra-txt">a enviar</div></div>
-    <div class="card" id="c-telemetria"><div class="rotulo">Telemetria pendente</div><div class="valor">—</div><div class="extra-txt"></div></div>
+    <div class="card" id="c-alertas"><div class="rotulo">Alertas</div><div class="valor">—</div><div class="extra-txt">fadiga, distração e sem rosto, últimas 24 h</div></div>
+    <!-- Os "a enviar" são o que ainda está no cartão da Pi, não os alertas: esses chegaram ao servidor. -->
+    <div class="card" id="c-eventos"><div class="rotulo">Eventos a enviar</div><div class="valor">—</div><div class="extra-txt">ainda no cartão da Pi</div></div>
+    <div class="card" id="c-fotos"><div class="rotulo">Fotos a enviar</div><div class="valor">—</div><div class="extra-txt">ainda no cartão da Pi</div></div>
+    <div class="card" id="c-telemetria"><div class="rotulo">Telemetria a enviar</div><div class="valor">—</div><div class="extra-txt"></div></div>
     <div class="card" id="c-sd"><div class="rotulo">Cartão SD</div><div class="valor">—</div><div class="extra-txt"></div></div>
     <div class="card" id="c-enlace"><div class="rotulo">Conexão</div><div class="valor">—</div><div class="extra-txt"></div></div>
     <div class="card" id="c-temp"><div class="rotulo">Temperatura da Pi</div><div class="valor">—</div><div class="extra-txt"></div></div>
@@ -427,6 +429,8 @@ const ENLACE = { wifi: 'Wi-Fi', cellular: '4G' };
 
 function renderSaude(h) {
   card('c-evento', h.last_event ? relativo(h.last_event) : '—', h.last_event ? dataHora(h.last_event) : 'nenhum ainda');
+  // O mesmo número dos "alertas 24 h" da frota.
+  card('c-alertas', h.events_24h ?? '—', undefined, h.events_24h ? 'alerta' : '');
 
   // O Sync fala a cada 60 s; depois de falhas, espera até 10 min.
   if (h.last_contact) {
