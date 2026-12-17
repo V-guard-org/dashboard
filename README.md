@@ -119,6 +119,14 @@ Comportamentos:
   (o `Sync` espera até 10 min entre tentativas depois de falhas).
 - **Temperatura da Pi:** alerta a partir de 70 °C e crítico a partir de 80 °C, quando a
   Pi 4 começa a reduzir o desempenho.
+- **Período:** os botões 1 h, 5 h, 24 h e 7 dias terminam agora e se atualizam
+  sozinhos. O **Dia** (calendário do navegador) mostra um dia inteiro, da meia-noite
+  à meia-noite na hora local: trajetória, telemetria, a tabela de eventos e os
+  alertas passam a ser só os daquele dia. Os campos **das / às** (ou o arrasto no
+  gráfico) escolhem um trecho de horas dentro dele. Ao lado, **Dias com dados**
+  lista os 10 dias mais recentes com eventos ou telemetria; os mais antigos, pelo
+  calendário. O dia e o trecho ficam no endereço
+  (`#/carro/<id>?dia=2026-12-07&das=14:00&ate=15:00`), então o link abre igual.
 - **Números com vírgula decimal**, como em português.
 
 | Bloco | Com os dados reais, hoje |
@@ -174,7 +182,9 @@ Um item por dispositivo, para a tela da frota:
 
 ### `GET /api/events?limit=200`
 
-Do mais novo para o mais antigo:
+Do mais novo para o mais antigo. Com `&since=<epoch em s>` e/ou `&until=`, só os
+de `since` (inclusive) até `until` (exclusive), como na telemetria: a página usa
+isso para os eventos de um dia do calendário.
 
 ```json
 [{
@@ -207,6 +217,20 @@ frequência original dos sensores.
 ### `GET /api/events/<id>/photo`
 
 O JPEG da foto (`image/jpeg`), ou 404 se o evento não tiver foto.
+
+### `GET /api/days`
+
+Os dias com dados de um carro, para o calendário: `?device=<id>&tz=<fuso IANA>`
+(padrão `America/Sao_Paulo`; a página manda o fuso do navegador). Fuso
+desconhecido: 400. Do mais antigo ao mais novo; dia sem nenhum dos dois não vem.
+
+```json
+[{"day": "2026-11-27", "events": 3, "telemetry": 812},
+ {"day": "2026-12-07", "events": 4, "telemetry": 3120}]
+```
+
+- `events`: eventos no dia (fadiga, distração, sem rosto e tipos novos).
+- `telemetry`: linhas de telemetria no dia (cerca de 1 por segundo).
 
 ### `GET /api/telemetry`
 
@@ -280,6 +304,4 @@ repositório dele).
 
 - **GPS (RF02):** o leitor existe na Pi; o mapa fica vazio até o receptor GNSS
   ser ligado.
-- **Período da telemetria:** hoje vêm sempre as últimas ~3 h. Com viagens
-  longas, vale escolher o dia ou o intervalo.
 - **Pinos da frota:** saltam para a nova posição a cada 10 s, sem animação.

@@ -108,6 +108,21 @@
   .periodo.aproximado .seg input:checked + span { background: transparent; color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
   .trecho { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; font-variant-numeric: tabular-nums; }
   .trecho button { margin: 0; }
+  /* Dia do calendário (nativo) e o trecho de horas dentro dele. */
+  .dia, .horas, .horas label { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .horas { gap: 12px; }
+  .periodo input[type=date], .periodo input[type=time] { font: inherit; font-size: 12px; color: var(--text); background: var(--card);
+    border: 1px solid var(--line); border-radius: 30px; padding: 6px 12px; min-height: 32px; }
+  .periodo input[type=date]:focus-visible, .periodo input[type=time]:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  .periodo.do-dia #dia { border-color: var(--green); color: var(--green); font-weight: 600; }
+  /* Os dias com dados: o calendário nativo não marca dias, então eles vêm em botões ao lado. */
+  .dias { flex-basis: 100%; display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; font-size: 12px; color: var(--muted); }
+  .dias span { white-space: nowrap; margin-right: 2px; }
+  .dias button { font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text); background: transparent;
+                 border: 1px solid var(--line); border-radius: 30px; padding: 7px 12px; min-height: 32px; cursor: pointer; white-space: nowrap; }
+  .dias button:hover { border-color: #4a5a60; }
+  .dias button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--bg); font-weight: 600; }
+  .dias button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
   .trecho button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
   /* Telemetria: resumo do período e os dois painéis (velocidade e rotação) com o mesmo eixo de tempo. */
@@ -300,7 +315,10 @@
   <fieldset class="periodo">
     <legend>Período</legend>
     <div class="seg" id="periodo"></div>
+    <label class="dia">Dia <input type="date" id="dia"></label>
+    <span class="horas" id="horas" hidden><label>das <input type="time" id="das"></label><label>às <input type="time" id="ate"></label></span>
     <div class="trecho" id="trecho" hidden><span></span><button type="button"></button></div>
+    <div class="dias" id="dias" hidden><span>Dias com dados</span></div>
   </fieldset>
   <div class="grade">
     <section>
@@ -338,8 +356,10 @@ const api = p => fetch(API + p).then(r => { if (!r.ok) throw new Error(p + ': HT
 
 // #/carro/<id> abre o painel de um carro; qualquer outro endereço, a frota.
 // Trocar de rota recarrega a página: cada vista começa do zero.
-const rota = location.hash.match(/^#\/carro\/(.+)$/);
+// #/carro/<id>?dia=2026-12-07&das=14:00&ate=15:00 abre num dia e num trecho dele.
+const rota = location.hash.match(/^#\/carro\/([^?]+)(?:\?(.*))?$/);
 const DEVICE = rota && decodeURIComponent(rota[1]);
+const PARAMS = new URLSearchParams(rota?.[2] || '');
 const Q = '?device=' + encodeURIComponent(DEVICE);
 addEventListener('hashchange', () => location.reload());
 // Antes de criar os mapas: o Leaflet mede o tamanho do contêiner visível.
@@ -512,6 +532,7 @@ function renderEventos(lista) {
     return tr;
   }));
   $('#sem-eventos').hidden = lista.length > 0;
+  $('#sem-eventos').textContent = dia ? 'Nenhum evento em ' + ddmm(dia) + '.' : 'Nenhum evento registrado ainda.';
 }
 
 let graficoJanela = null;
@@ -646,11 +667,23 @@ function marcarEventos() {
 // ---------- mapa e telemetria ----------
 $('#periodo').append(...PERIODOS.map(([s, rotulo], i) => el('label', {},
   el('input', { type: 'radio', name: 'periodo', value: s, ...(i ? {} : { checked: '' }) }), el('span', {}, rotulo))));
-// O trecho aproximado pelo arrasto ({inicio, fim}, em s); null = o período dos botões.
+// O trecho aproximado pelo arrasto ({inicio, fim}, em s); null = o período dos botões (ou o dia).
 let janela = null;
+// O dia do calendário ('2026-12-07'), da meia-noite à meia-noite; null = os botões, que terminam agora.
+let dia = null;
+// O instante (s) de 'HH:MM' no dia, na hora local: '24:00' é a meia-noite seguinte.
+const instante = (d, hm) => {
+  const [a, m, n] = d.split('-').map(Number), [h, mi] = hm.split(':').map(Number);
+  return new Date(a, m - 1, n, h, mi) / 1000;
+};
+const limitesDia = d => [instante(d, '00:00'), instante(d, '24:00')];
+const isoDia = ts => new Date(ts * 1000).toLocaleDateString('sv-SE');   // 'AAAA-MM-DD' na hora local
+// Recusa '2026-02-31' (o Date passaria para março) e lixo vindo da URL.
+const diaValido = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && isoDia(instante(d, '00:00')) === d;
+const ddmm = d => d.slice(8) + '/' + d.slice(5, 7);
 const periodoBotao = () => Number($('#periodo input:checked').value);
-const periodo = () => janela ? janela.fim - janela.inicio : periodoBotao();
-const frase = () => janela ? 'nesse trecho' : PERIODOS.find(([s]) => s === periodoBotao())[2];
+const periodo = () => janela ? janela.fim - janela.inicio : dia ? 86400 : periodoBotao();
+const frase = () => janela ? 'nesse trecho' : dia ? 'em ' + ddmm(dia) : PERIODOS.find(([s]) => s === periodoBotao())[2];
 // O período vale para a trajetória, as marcas dos eventos e o gráfico; não para os mostradores.
 let inicio = 0, fim = 0;
 const VAZIO_MAPA = $('#mapa-vazio').innerHTML, VAZIO_TEL = $('#tel-vazio').innerHTML;
@@ -671,15 +704,70 @@ function trocarPeriodo() {
 }
 // semAuto: depois do "Voltar", o período inteiro fica, sem reaproximar na volta curta.
 let semAuto = false;
-$('#periodo').onclick = e => { if (e.target.matches('input')) { semAuto = false; trocarPeriodo(); } };
+$('#periodo').onclick = e => {
+  if (!e.target.matches('input')) return;
+  semAuto = false;
+  dia ? mudarDia(null) : trocarPeriodo();
+};
 $('#trecho button').onclick = () => { semAuto = true; trocarPeriodo(); };
+
+// Só o visual do dia: botões, calendário, horas e os dias com dados.
+function marcarDia(d) {
+  dia = d;
+  if (d) document.querySelectorAll('#periodo input').forEach(r => { r.checked = false; });
+  else if (!$('#periodo input:checked')) $('#periodo input').checked = true;   // calendário apagado: 1 h
+  $('#dia').value = d || '';
+  $('.periodo').classList.toggle('do-dia', !!d);
+  $('#horas').hidden = !d;
+  document.querySelectorAll('#dias button').forEach(b => b.setAttribute('aria-pressed', String(b.value === d)));
+}
+
+// Trocar de dia (null = voltar aos botões): o dia inteiro, os eventos dele e o primeiro selecionado.
+function mudarDia(d) {
+  marcarDia(d);
+  selecionado = null;
+  $('#detalhe').replaceChildren(el('div', { class: 'nada' }, 'Selecione um evento.'));
+  semAuto = false;
+  trocarPeriodo();
+  atualizar();
+}
+// O calendário dispara a cada dígito do ano: antes do primeiro dia com dados, espera.
+$('#dia').onchange = () => {
+  const d = $('#dia').value;
+  if (!d) return dia && mudarDia(null);
+  if (diaValido(d) && d >= ($('#dia').min || '2000')) mudarDia(d);
+};
+$('#dia').max = isoDia(Date.now() / 1000);
+// As horas do trecho; sem as duas, o dia todo. 'às 00:00' é o fim do dia.
+$('#horas').onchange = () => {
+  const das = $('#das').value, ate = $('#ate').value;
+  if (!das && !ate) return trocarPeriodo();
+  const a = instante(dia, das || '00:00'), b = instante(dia, !ate || ate === '00:00' ? '24:00' : ate);
+  aproximar(Math.min(a, b), Math.max(a, b), limitesDia(dia));
+};
+
+// O dia e o trecho dele no endereço, para o link abrir igual. replaceState não dispara o hashchange.
+function escreverUrl() {
+  const p = new URLSearchParams(dia ? { dia } : {});
+  if (dia && janela) { p.set('das', hhmm(janela.inicio)); p.set('ate', hhmm(janela.fim)); }
+  const q = String(p);
+  history.replaceState(null, '', '#/carro/' + encodeURIComponent(DEVICE) + (q ? '?' + q : ''));
+}
 
 function mostrarTrecho() {
   $('.periodo').classList.toggle('aproximado', !!janela);
   $('#trecho').hidden = !janela;
+  // Só se mudou: reescrever o campo no meio da digitação perde o cursor.
+  for (const [id, ts] of [['#das', janela?.inicio], ['#ate', janela?.fim]]) {
+    const v = dia && janela ? hhmm(ts) : '';
+    if ($(id).value !== v) $(id).value = v;
+  }
+  escreverUrl();
   if (!janela) return;
+  // No dia, as horas já estão nos campos "das" e "às": fica só o botão.
+  $('#trecho span').hidden = !!dia;
   $('#trecho span').textContent = textoTrecho(janela.inicio, janela.fim);
-  $('#trecho button').textContent = 'Voltar para ' + PERIODOS.find(([s]) => s === periodoBotao())[1];
+  $('#trecho button').textContent = dia ? 'Voltar para o dia todo' : 'Voltar para ' + PERIODOS.find(([s]) => s === periodoBotao())[1];
 }
 
 // Até 5 h, só a hora; até 2 dias, com o dia da semana; acima, o dia.
@@ -827,8 +915,9 @@ function permitirAproximar(g) {
   c.addEventListener('pointerup', soltar);
   c.addEventListener('pointercancel', soltar);
 }
-function aproximar(a, b) {
-  a = Math.max(a, inicio); b = Math.min(b, fim);
+// [lo, hi]: o que pode ser aproximado; o arrasto fica dentro do que está na tela.
+function aproximar(a, b, [lo, hi] = [inicio, fim]) {
+  a = Math.max(a, lo); b = Math.min(b, hi);
   if (b - a < 120) { const meio = (a + b) / 2; a = meio - 60; b = meio + 60; }
   janela = { inicio: a, fim: b };
   enquadrado = false;
@@ -869,6 +958,14 @@ function renderTelemetria() {
   const vazio = $('#tel-vazio'), nada = !series.some(b => b.speed_avg != null || b.rpm_avg != null);
   vazio.classList.toggle('on', nada);
   if (!nada) return;
+  // Dia sem telemetria: leva ao dia com dados mais perto dele.
+  if (dia && !janela) {
+    const perto = diasComDados.filter(x => x.telemetry && x.day !== dia)
+      .sort((x, y) => Math.abs(instante(x.day, '00:00') - inicio) - Math.abs(instante(y.day, '00:00') - inicio))[0];
+    const ir = perto && el('button', { type: 'button' }, 'Ir para ' + ddmm(perto.day));
+    if (ir) ir.onclick = () => mudarDia(perto.day);
+    return vazio.replaceChildren(el('div', {}, `Sem telemetria ${frase()}.`, ...(ir ? [el('br'), ir] : [])));
+  }
   if (janela || !ultimaLeitura || ultimaLeitura >= inicio) {
     vazio.innerHTML = janela ? 'Sem telemetria nesse trecho.' : VAZIO_TEL;
     return;
@@ -888,8 +985,8 @@ function renderResumo() {
   const andando = s.reduce((n, b) => n + b.moving, 0);       // ~1 linha por segundo
   const maxima = Math.max(...s.map(b => b.speed_max ?? -Infinity));
   const soma = s.reduce((n, b) => n + b.moving_speed_sum, 0);
-  // ponytail: conta só os 200 eventos mais recentes que a página já tem; um
-  // /api/events com since se 7 dias passarem disso.
+  // ponytail: nos botões, conta só os 200 eventos mais recentes que a página já
+  // tem (no dia, vêm todos os do dia); um /api/events com since se 7 dias passarem disso.
   const alertas = ultimaLista.filter(e => e.ts >= inicio && e.ts <= fim).length;
   const h = Math.floor(andando / 3600), m = Math.round(andando % 3600 / 60);
   const item = (rotulo, valor) => el('div', {}, rotulo, el('b', {}, valor));
@@ -999,11 +1096,15 @@ let ultimaLeitura = null;   // ts da última linha de telemetria do carro (/api/
 // A cada 10 s: saúde, eventos e mostradores, que não dependem do período.
 async function atualizar() {
   try {
+    const d = dia;
     const saude = await api('/health' + Q);
     const agora = Date.now() / 1000;
     // Os mostradores: a última hora ou, com o carro calado, os 10 min antes da última leitura.
     const desde = Math.floor(Math.min(agora - 3600, (saude.last_telemetry ?? agora) - 600));
-    const [lista, recentes] = await Promise.all([api('/events' + Q + '&limit=200'), api('/telemetry' + Q + '&since=' + desde)]);
+    // Os eventos: os 200 mais novos ou, num dia do calendário, todos os do dia.
+    const eventos = d ? `&since=${limitesDia(d)[0]}&until=${limitesDia(d)[1]}&limit=1000` : '&limit=200';
+    const [lista, recentes] = await Promise.all([api('/events' + Q + eventos), api('/telemetry' + Q + '&since=' + desde)]);
+    if (d !== dia) return;              // o dia mudou no meio: vale a busca nova
     ultimaLeitura = saude.last_telemetry;
     ultimaLista = lista;
     renderSaude(saude);
@@ -1023,7 +1124,7 @@ async function atualizarPeriodo() {
   const pedido = ++pedidos;
   periodoEm = Date.now();
   const agora = Date.now() / 1000;
-  const [a, b] = janela ? [janela.inicio, janela.fim] : [agora - periodoBotao(), agora];
+  const [a, b] = janela ? [janela.inicio, janela.fim] : dia ? limitesDia(dia) : [agora - periodoBotao(), agora];
   const faixa = `&since=${Math.floor(a)}&until=${Math.ceil(b)}`;
   // Um ponto a cada 2 px do gráfico: o servidor escolhe o intervalo redondo que cabe.
   const buckets = Math.max(20, Math.round((graficoVel.chartArea?.width || 400) / 2));
@@ -1038,9 +1139,29 @@ async function atualizarPeriodo() {
     emDia(true);
     // Uma volta curta num período longo (13 min em 7 dias) vira um fio no gráfico:
     // abre já aproximado nela. Com o carro mandando dados agora, não: o trecho para de atualizar.
-    if (!janela && !semAuto && tel.length && b - tel.at(-1).ts > ANTIGO_S
+    // min(b, agora): o dia de hoje termina à meia-noite, mas o carro pode estar mandando dados agora.
+    if (!janela && !semAuto && tel.length && Math.min(b, agora) - tel.at(-1).ts > ANTIGO_S
         && tel.at(-1).ts - tel[0].ts < (b - a) / 10) aproximar(tel[0].ts, tel.at(-1).ts + 1);
   } catch (err) { emDia(false, err); }
+}
+
+// Os dias com dados (/api/days), no fuso do navegador: botões ao lado do calendário.
+let diasComDados = [];
+async function carregarDias() {
+  const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  try { diasComDados = await api('/days' + Q + '&tz=' + encodeURIComponent(fuso)); } catch { return; }   // sem os botões, o calendário basta
+  if (!diasComDados.length) return;
+  $('#dia').min = diasComDados[0].day;
+  const plural = (n, s) => n + ' ' + s + (n === 1 ? '' : 's');
+  const tempo = s => s < 3600 ? Math.round(s / 60) + ' min' : num(s / 3600, 1) + ' h';
+  // Os 10 dias mais recentes; os mais antigos, pelo calendário.
+  $('#dias').append(...diasComDados.slice(-10).map(x => {
+    const texto = `${ddmm(x.day)}: ${plural(x.events, 'alerta')}, ${tempo(x.telemetry)} de telemetria`;
+    const b = el('button', { type: 'button', value: x.day, 'aria-pressed': String(x.day === dia), title: texto, 'aria-label': texto }, ddmm(x.day));
+    b.onclick = () => mudarDia(x.day);
+    return b;
+  }));
+  $('#dias').hidden = false;
 }
 
 async function carregarCarro() {
@@ -1052,13 +1173,26 @@ async function carregarCarro() {
 }
 
 if (DEVICE) {
+  // Aberto num dia (e num trecho dele) pelo endereço; dia inválido: os botões.
+  const d = PARAMS.get('dia'), das = PARAMS.get('das'), ate = PARAMS.get('ate');
+  if (d && diaValido(d)) {
+    marcarDia(d);
+    const hm = /^\d{2}:\d{2}$/;
+    if (hm.test(das) && hm.test(ate)) {
+      const a = instante(d, das), b = instante(d, ate === '00:00' ? '24:00' : ate);
+      if (b > a) janela = { inicio: a, fim: b };
+    }
+  }
+  mostrarTrecho();
   carregarCarro();
+  carregarDias();
   atualizar().then(atualizarPeriodo);
   setInterval(() => {
     atualizar();
-    // O Sync da Pi envia a cada 60 s: em 24 h e 7 dias, a série vem a cada
-    // 60 s; até 5 h, a cada 10 s. Um trecho aproximado é do passado: fica parado.
-    if (!janela && Date.now() - periodoEm >= (periodoBotao() > 5 * 3600 ? 59000 : 9000)) atualizarPeriodo();
+    // O Sync da Pi envia a cada 60 s: em 24 h, 7 dias e no dia de hoje, a série vem
+    // a cada 60 s; até 5 h, a cada 10 s. Um trecho aproximado ou um dia passado: fica parado.
+    if (!janela && (!dia || dia === isoDia(Date.now() / 1000))
+        && Date.now() - periodoEm >= (periodo() > 5 * 3600 ? 59000 : 9000)) atualizarPeriodo();
   }, 10000);
 } else {
   mapaFrota = L.map('mapa-frota').setView([-25.4395, -49.2687], 13);
